@@ -39,7 +39,7 @@ const getUserAccountBalanceController = async (req, res) =>{
         })
     }
 
-    const balance = account.getBalance()
+    const balance = await account.getBalance()
 
     return res.status(200).json({
         accountId : account._id,
@@ -65,11 +65,13 @@ const getUserAccountTransactionsController = async (req, res)=>{
     }
 
     const totalTransactions = await Transaction.countDocuments({
-        account: account._id,
+        $or: [{ fromAccount: account._id }, { toAccount: account._id }]
     });
 
 
-    const transactions = await Transaction.find({account : account._id})
+    const transactions = await Transaction.find({
+        $or: [{ fromAccount: account._id }, { toAccount: account._id }]
+    })
     .sort({ createdAt : -1 })
     .skip(skip)
     .limit(limit)

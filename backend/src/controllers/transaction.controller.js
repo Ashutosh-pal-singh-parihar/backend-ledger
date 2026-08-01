@@ -17,32 +17,32 @@ const mongoose = require("mongoose")
  * 9. commit mongoDB session
  * 10. return response
 */
-const createTransactionController = async (req, res) =>{
+const createTransactionController = async (req, res) => {
 
     /**
      * 1. validate request
      */
-    const {fromAccount, toAccount, amount, idempotencyKey, currency} = req.body
+    const { fromAccount, toAccount, amount, idempotencyKey, currency } = req.body
 
     if (!fromAccount || !toAccount || !amount || !idempotencyKey || !currency) {
         return res.status(400).json({
-            message : "All fields are required",
-            status : "failed"
+            message: "All fields are required",
+            status: "failed"
         })
     }
 
     const fromUserAccount = await Account.findOne({
-        _id : fromAccount,
+        _id: fromAccount,
     })
 
     const toUserAccount = await Account.findOne({
-        _id : toAccount,
+        _id: toAccount,
     })
 
-    if(!fromUserAccount || !toUserAccount){
+    if (!fromUserAccount || !toUserAccount) {
         return res.status(400).json({
-            message : "Invalid account details",
-            status : "failed"
+            message: "Invalid account details",
+            status: "failed"
         })
     }
 
@@ -50,35 +50,35 @@ const createTransactionController = async (req, res) =>{
      * 2. validate idempotency key
      */
     const isTransactionAlreadyExists = await Transaction.findOne({
-        idempotencyKey : idempotencyKey
+        idempotencyKey: idempotencyKey
     })
 
-    if(isTransactionAlreadyExists){
-        if(isTransactionAlreadyExists.status === "COMPLETED"){
+    if (isTransactionAlreadyExists) {
+        if (isTransactionAlreadyExists.status === "COMPLETED") {
             return res.status(200).json({
-                message : "Transaction already completed",
-                status : "success",
-                transaction : isTransactionAlreadyExists
+                message: "Transaction already completed",
+                status: "success",
+                transaction: isTransactionAlreadyExists
             })
         }
 
-        if(isTransactionAlreadyExists.status === "PENDING"){
+        if (isTransactionAlreadyExists.status === "PENDING") {
             return res.status(200).json({
-                message : "Transaction is pending",
+                message: "Transaction is pending",
             })
         }
 
-        if(isTransactionAlreadyExists.status === "FAILED"){
+        if (isTransactionAlreadyExists.status === "FAILED") {
             return res.status(500).json({
-                message : "Transaction failed",
-                status : "failed",
+                message: "Transaction failed",
+                status: "failed",
             })
         }
 
-        if(isTransactionAlreadyExists.status === "REVERSED"){
+        if (isTransactionAlreadyExists.status === "REVERSED") {
             return res.status(500).json({
-                message : "Transaction reversed",
-                status : "failed",
+                message: "Transaction reversed",
+                status: "failed",
             })
         }
     }
@@ -86,10 +86,10 @@ const createTransactionController = async (req, res) =>{
     /**
      * 3. check account status
      */
-    if(fromUserAccount.status !== "ACTIVE" || toUserAccount.status !== "ACTIVE"){
+    if (fromUserAccount.status !== "ACTIVE" || toUserAccount.status !== "ACTIVE") {
         return res.status(400).json({
-            message : "Both accounts must be active",
-            status : "failed"
+            message: "Both accounts must be active",
+            status: "failed"
         })
     }
 
@@ -98,99 +98,99 @@ const createTransactionController = async (req, res) =>{
      */
     const balance = await fromUserAccount.getBalance()
 
-    if(balance < amount){
+    if (balance < amount) {
         return res.status(400).json({
-            message : `Insufficient balance, current balance is ${balance} and transfer amount is ${amount}`,
-            status : "failed"
+            message: `Insufficient balance, current balance is ${balance} and transfer amount is ${amount}`,
+            status: "failed"
         })
     }
 
     let transaction;
-    try{
-    /**
-     * 5. create transaction with pending status
-     */
-    const session = await mongoose.startSession()
-    session.startTransaction()
+    try {
+        /**
+         * 5. create transaction with pending status
+         */
+        const session = await mongoose.startSession()
+        session.startTransaction()
 
-    transaction =( await Transaction.create([{
-        fromAccount,
-        toAccount,
-        amount,
-        idempotencyKey,
-        currency,
-        status : "PENDING"
-    }],{session}))[0]
+        transaction = (await Transaction.create([{
+            fromAccount,
+            toAccount,
+            amount,
+            idempotencyKey,
+            currency,
+            status: "PENDING"
+        }], { session }))[0]
 
-    const debitLedgerEntry = await Ledger.create([{
-        account : fromAccount,
-        amount : amount,
-        transaction : transaction._id,
-        type : "DEBIT"
-    }],{session})
+        const debitLedgerEntry = await Ledger.create([{
+            account: fromAccount,
+            amount: amount,
+            transaction: transaction._id,
+            type: "DEBIT"
+        }], { session })
 
-    await (()=>{
-        return new Promise((resolve) => setTimeout(resolve, 15*1000))
-    })()
+        await (() => {
+            return new Promise((resolve) => setTimeout(resolve, 15 * 1000))
+        })()
 
-    const creditLedgerEntry = await Ledger.create([{
-        account : toAccount,
-        amount : amount,
-        transaction : transaction._id,
-        type : "CREDIT"
-    }],{session})
+        const creditLedgerEntry = await Ledger.create([{
+            account: toAccount,
+            amount: amount,
+            transaction: transaction._id,
+            type: "CREDIT"
+        }], { session })
 
-    await Transaction.findByIdAndUpdate(
-        {_id : transaction._id},
-        {status : "COMPLETED"},
-        {session}
-    )
+        await Transaction.findByIdAndUpdate(
+            { _id: transaction._id },
+            { status: "COMPLETED" },
+            { session }
+        )
 
-    await session.commitTransaction()
-    session.endSession()
-    }catch(error){
+        await session.commitTransaction()
+        session.endSession()
+    } catch (error) {
         return res.status(400).json({
-            message : "Transaction is pending due to some error",
+            message: "Transaction is pending due to some error",
         })
     }
 
     return res.status(200).json({
-        message : "Transaction completed successfully",
-        status : "success",
-        transaction : transaction
+        message: "Transaction completed successfully",
+        status: "success",
+        transaction: transaction
     })
 }
 
 // Controller to create an initial funds transaction to add funds to a user's account from the system account.
-const createIntialFundsTransactionController = async (req, res) =>{
-    const {toAccount, amount, idempotencyKey, currency} = req.body
+const createIntialFundsTransactionController = async (req, res) => {
+    const { toAccount, amount, idempotencyKey, currency } = req.body
 
     if (!toAccount || !amount || !idempotencyKey || !currency) {
         return res.status(400).json({
-            message : "All fields are required",
-            status : "failed"
+            message: "All fields are required",
+            status: "failed"
         })
     }
 
     const toUserAccount = await Account.findOne({
-        _id : toAccount,
+        _id: toAccount,
     })
 
-    if(!toUserAccount){
+    if (!toUserAccount) {
         return res.status(400).json({
-            message : "Invalid account details",
-            status : "failed"
+            message: "Invalid account details",
+            status: "failed"
         })
     }
 
     const fromUserAccount = await Account.findOne({
-        user : req.user._id
+        user: req.user._id
     })
 
-    if(!fromUserAccount){
+    if (!fromUserAccount) {
         return res.status(400).json({
-            message : "System user account not found",
-            status : "failed"
+            message: "System user account not found",
+            status: "failed"
         })
     }
 
@@ -198,38 +198,38 @@ const createIntialFundsTransactionController = async (req, res) =>{
     session.startTransaction()
 
     const transaction = new Transaction({
-        fromAccount : fromUserAccount._id,
+        fromAccount: fromUserAccount._id,
         toAccount,
         amount,
         idempotencyKey,
         currency,
-        status : "PENDING"
+        status: "PENDING"
     })
 
     const debitLedgerEntry = await Ledger.create([{
-        account : fromUserAccount._id,
-        amount : amount,
-        transaction : transaction._id,
-        type : "DEBIT"
-    }],{session})
+        account: fromUserAccount._id,
+        amount: amount,
+        transaction: transaction._id,
+        type: "DEBIT"
+    }], { session })
 
     const creditLedgerEntry = await Ledger.create([{
-        account : toAccount,
-        amount : amount,
-        transaction : transaction._id,
-        type : "CREDIT"
-    }],{session})
+        account: toAccount,
+        amount: amount,
+        transaction: transaction._id,
+        type: "CREDIT"
+    }], { session })
 
     transaction.status = "COMPLETED"
-    await transaction.save({session})
+    await transaction.save({ session })
 
     await session.commitTransaction()
     session.endSession()
 
     return res.status(201).json({
-        message : "Initial funds added successfully",
-        status : "success",
-        transaction : transaction
+        message: "Initial funds added successfully",
+        status: "success",
+        transaction: transaction
     })
 
 }

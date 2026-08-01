@@ -1,6 +1,6 @@
 const express = require("express")
-const {authMiddleware, authSystemUserMiddleware} = require("../middleware/auth.middleware")
-const {createTransactionController, createIntialFundsTransactionController} = require("../controllers/transaction.controller")
+const { authMiddleware, authSystemUserMiddleware } = require("../middleware/auth.middleware")
+const { createTransactionController, createIntialFundsTransactionController } = require("../controllers/transaction.controller")
 
 const router = express.Router()
 

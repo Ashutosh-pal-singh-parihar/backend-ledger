@@ -120,9 +120,76 @@ const getMeController = async (req, res)=>{
     })
 }
 
+const searchUsersController = async (req, res) => {
+    const search = req.query.q;
+
+    if (!search) {
+        return res.status(400).json({
+            success: false,
+            message: "Search query is required"
+        });
+    }
+
+    const page = Math.max(Number(req.query.page) || 1, 1);
+    const limit = Math.max(Number(req.query.limit) || 10, 1);
+    const skip = (page - 1) * limit;
+
+    const users = await User.find({
+        _id: { $ne: req.user._id },
+        $or: [
+            {
+                name: {
+                    $regex: search,
+                    $options: "i"
+                }
+            },
+            {
+                email: {
+                    $regex: search,
+                    $options: "i"
+                }
+            }
+        ]
+    })
+    .select("name email")
+    .skip(skip)
+    .limit(limit);
+
+    const totalUsers = await User.countDocuments({
+        _id: { $ne: req.user._id },
+        $or: [
+            {
+                name: {
+                    $regex: search,
+                    $options: "i"
+                }
+            },
+            {
+                email: {
+                    $regex: search,
+                    $options: "i"
+                }
+            }
+        ]
+    });
+
+    res.status(200).json({
+        success: true,
+        users,
+        pagination: {
+            currentPage: page,
+            totalPages: Math.ceil(totalUsers / limit),
+            totalUsers,
+            hasNextPage: page * limit < totalUsers,
+            hasPrevPage: page > 1
+        }
+    });
+};
+
 module.exports = {
     userRegisterController,
     userLoginController,
     userLogoutController,
-    getMeController
+    getMeController,
+    searchUsersController
 }
