@@ -99,8 +99,30 @@ const userLogoutController = async (req, res) =>{
     })
 }
 
+const getMeController = async (req, res)=>{
+    const user = req.user
+
+    if(!user){
+        return res.status(404).json({
+            message : "user not found",
+            status : "failed"
+        })
+    }
+
+    return res.status(200).json({
+        user : {
+            _id : user._id,
+            name : user.name,
+            email : user.email
+        },
+        message : "user fetched successfully",
+        status : "success"
+    })
+}
+
 module.exports = {
     userRegisterController,
     userLoginController,
-    userLogoutController
+    userLogoutController,
+    getMeController
 }

@@ -1,4 +1,5 @@
-const Account = require("../models/account.model") 
+const Account = require("../models/account.model")
+const Transaction = require('../models/transaction.model') 
 
 // Controller to create a new account for the authenticated user.
 const createAccountController = async (req, res) =>{
@@ -48,8 +49,51 @@ const getUserAccountBalanceController = async (req, res) =>{
     })
 }
 
+const getUserAccountTransactionsController = async (req, res)=>{
+    const {accountId} = req.params
+    const account = await Account.findOne({_id : accountId, user : req.user._id})
+
+    const page = Math.max(parseInt(req.query.page) || 1, 1);
+    const limit = Math.max(parseInt(req.query.limit) || 10, 1);
+    const skip = (page - 1) * limit;
+
+    if(!account){
+        return res.status(404).json({
+            message : "account not found",
+            status : "error"
+        })
+    }
+
+    const totalTransactions = await Transaction.countDocuments({
+        account: account._id,
+    });
+
+
+    const transactions = await Transaction.find({account : account._id})
+    .sort({ createdAt : -1 })
+    .skip(skip)
+    .limit(limit)
+
+    return res.status(200).json({
+        transactions,
+        pagination : {
+            page,
+            limit,
+            totalTransactions,
+            totalPages : Math.ceil(totalTransactions / limit),
+            hasNextPage: page * limit < totalTransactions,
+            hasPrevPage: page > 1,
+            currentPage: page,
+        },
+        message : "transactions fetched successfully",
+        status : "success"
+    })
+}
+
+
 module.exports = {
     createAccountController,
     getUserAccountsController,
-    getUserAccountBalanceController
+    getUserAccountBalanceController,
+    getUserAccountTransactionsController
 }
