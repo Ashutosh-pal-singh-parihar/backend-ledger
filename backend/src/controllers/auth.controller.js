@@ -136,6 +136,7 @@ const searchUsersController = async (req, res) => {
 
     const users = await User.find({
         _id: { $ne: req.user._id },
+        systemUser : false,
         $or: [
             {
                 name: {

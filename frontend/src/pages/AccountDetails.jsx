@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Send, History, DollarSign, Loader2, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Send, History, DollarSign, Loader2, RefreshCw, Search, User, ChevronLeft, ChevronRight } from 'lucide-react';
+import { BalanceCardSkeleton, SendMoneyFormSkeleton, TransactionSkeleton } from '../components/Skeleton';
 import api from '../utils/api';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -10,7 +11,12 @@ export default function AccountDetails() {
   const [balance, setBalance] = useState(0);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [txLoading, setTxLoading] = useState(false);
   
+  // Pagination State
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pagination, setPagination] = useState(null);
+
   // Transfer Form State
   const [toAccount, setToAccount] = useState('');
   const [amount, setAmount] = useState('');
@@ -18,26 +24,84 @@ export default function AccountDetails() {
   const [transferError, setTransferError] = useState('');
   const [transferSuccess, setTransferSuccess] = useState('');
 
+  // Search User State
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [selectedUserAccounts, setSelectedUserAccounts] = useState([]);
+  const [isFetchingAccounts, setIsFetchingAccounts] = useState(false);
+
+  useEffect(() => {
+    const delayDebounceFn = setTimeout(async () => {
+      if (searchQuery.trim().length > 2) {
+        setIsSearching(true);
+        try {
+          const res = await api.get(`/auth/search-users?q=${searchQuery}&limit=5`);
+          setSearchResults(res.data.users || []);
+        } catch (error) {
+          console.error("Search failed:", error);
+        } finally {
+          setIsSearching(false);
+        }
+      } else {
+        setSearchResults([]);
+      }
+    }, 500);
+
+    return () => clearTimeout(delayDebounceFn);
+  }, [searchQuery]);
+
+  const handleSelectUser = async (userId) => {
+    setSearchResults([]);
+    setIsFetchingAccounts(true);
+    setSelectedUserAccounts([]);
+    try {
+      const res = await api.get(`/accounts/user/${userId}`);
+      setSelectedUserAccounts(res.data.accounts || []);
+    } catch (error) {
+      console.error("Failed to fetch user accounts:", error);
+    } finally {
+      setIsFetchingAccounts(false);
+    }
+  };
+
+  const fetchBalance = async () => {
+    try {
+      const balanceRes = await api.get(`/accounts/balance/${id}`);
+      setBalance(balanceRes.data.balance);
+    } catch (error) {
+      console.error('Failed to fetch balance:', error);
+    }
+  };
+
+  const fetchTransactions = async (page = 1) => {
+    try {
+      setTxLoading(true);
+      const txRes = await api.get(`/accounts/transactions/${id}?page=${page}&limit=5`);
+      setTransactions(txRes.data.transactions || []);
+      setPagination(txRes.data.pagination || null);
+    } catch (error) {
+      console.error('Failed to fetch transactions:', error);
+    } finally {
+      setTxLoading(false);
+    }
+  };
 
   const fetchData = async () => {
-    try {
-      setLoading(true);
-      const [balanceRes, txRes] = await Promise.all([
-        api.get(`/accounts/balance/${id}`),
-        api.get(`/accounts/transactions/${id}`)
-      ]);
-      setBalance(balanceRes.data.balance);
-      setTransactions(txRes.data.transactions || []);
-    } catch (error) {
-      console.error('Failed to fetch account details:', error);
-    } finally {
-      setLoading(false);
-    }
+    setLoading(true);
+    await Promise.all([fetchBalance(), fetchTransactions(1)]);
+    setCurrentPage(1);
+    setLoading(false);
   };
 
   useEffect(() => {
     fetchData();
   }, [id]);
+
+  const handlePageChange = (page) => {
+    setCurrentPage(page);
+    fetchTransactions(page);
+  };
 
   const handleTransfer = async (e) => {
     e.preventDefault();
@@ -56,7 +120,7 @@ export default function AccountDetails() {
       setTransferSuccess('Transfer completed successfully!');
       setToAccount('');
       setAmount('');
-      fetchData(); // Refresh data
+      fetchData();
     } catch (error) {
       setTransferError(error.response?.data?.message || 'Transfer failed.');
     } finally {
@@ -66,8 +130,27 @@ export default function AccountDetails() {
 
   if (loading) {
     return (
-      <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="space-y-8 animate-in fade-in duration-300">
+        <div className="h-5 w-36 animate-pulse rounded bg-muted/50" />
+        <div className="grid gap-8 lg:grid-cols-3">
+          <div className="space-y-8 lg:col-span-1">
+            <BalanceCardSkeleton />
+            <SendMoneyFormSkeleton />
+          </div>
+          <div className="glass-card rounded-2xl border border-border/50 p-6 lg:col-span-2 flex flex-col h-[600px]">
+            <div className="flex items-center justify-between mb-6">
+              <div className="h-6 w-44 animate-pulse rounded bg-muted/50" />
+              <div className="h-4 w-4 animate-pulse rounded bg-muted/50" />
+            </div>
+            <div className="flex-1 space-y-4">
+              <TransactionSkeleton />
+              <TransactionSkeleton />
+              <TransactionSkeleton />
+              <TransactionSkeleton />
+              <TransactionSkeleton />
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
@@ -110,6 +193,73 @@ export default function AccountDetails() {
             )}
 
             <form onSubmit={handleTransfer} className="space-y-4">
+              <div className="relative mb-2">
+                <label className="mb-2 block text-sm font-medium text-muted-foreground">Search Recipient</label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-background/50 p-2.5 pl-10 text-sm outline-none transition-colors focus:border-primary"
+                    placeholder="Search by name or email..."
+                  />
+                  {isSearching ? (
+                    <Loader2 className="absolute left-3 top-3 h-4 w-4 animate-spin text-muted-foreground" />
+                  ) : (
+                    <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                  )}
+                </div>
+                
+                {searchResults.length > 0 && (
+                  <div className="absolute z-10 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-xl">
+                    {searchResults.map(user => (
+                      <button
+                         key={user._id}
+                         onClick={() => handleSelectUser(user._id)}
+                         type="button"
+                         className="flex w-full flex-col items-start rounded-md p-2 hover:bg-muted text-left"
+                      >
+                        <span className="text-sm font-medium">{user.name}</span>
+                        <span className="text-xs text-muted-foreground">{user.email}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                
+                {isFetchingAccounts && (
+                   <div className="mt-2 text-xs text-muted-foreground flex items-center gap-2">
+                     <Loader2 className="h-3 w-3 animate-spin" /> Fetching accounts...
+                   </div>
+                )}
+
+                {selectedUserAccounts.length > 0 && (
+                  <div className="mt-3">
+                     <label className="mb-2 block text-xs font-medium text-muted-foreground">Select an Account</label>
+                     <div className="flex flex-col gap-2">
+                       {selectedUserAccounts.map(acc => (
+                          <button
+                            key={acc._id}
+                            type="button"
+                            onClick={() => {
+                               setToAccount(acc._id);
+                               setSelectedUserAccounts([]);
+                               setSearchQuery('');
+                            }}
+                            className="flex items-center justify-between rounded-lg border border-border bg-background/50 p-2 hover:border-primary text-sm transition-colors"
+                          >
+                             <div className="flex items-center gap-2">
+                               <User className="h-4 w-4 text-primary" />
+                               <span className="font-mono">****{acc._id.slice(-4)}</span>
+                             </div>
+                             <span className="text-xs text-muted-foreground">Select</span>
+                          </button>
+                       ))}
+                     </div>
+                  </div>
+                )}
+              </div>
+              <div className="my-4 border-b border-border/50"></div>
+
               <div>
                 <label className="mb-2 block text-sm font-medium text-muted-foreground">Recipient Account ID</label>
                 <input
@@ -152,20 +302,33 @@ export default function AccountDetails() {
               <History size={20} className="text-primary" />
               Transaction History
             </h3>
-            <button onClick={fetchData} className="text-muted-foreground hover:text-foreground">
+            <button onClick={() => { setCurrentPage(1); fetchData(); }} className="text-muted-foreground hover:text-foreground">
               <RefreshCw size={16} />
             </button>
           </div>
 
           <div className="flex-1 overflow-y-auto pr-2 space-y-4">
-            {transactions.length === 0 ? (
+            {txLoading ? (
+              <>
+                <TransactionSkeleton />
+                <TransactionSkeleton />
+                <TransactionSkeleton />
+                <TransactionSkeleton />
+                <TransactionSkeleton />
+              </>
+            ) : transactions.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center text-center">
                 <History size={32} className="text-muted-foreground/30 mb-4" />
                 <p className="text-muted-foreground text-sm">No transactions found for this account.</p>
               </div>
             ) : (
               transactions.map((tx) => {
-                const isDebit = tx.fromAccount === id;
+                const fromAccountId = typeof tx.fromAccount === 'object' ? tx.fromAccount._id : tx.fromAccount;
+                const toAccountId = typeof tx.toAccount === 'object' ? tx.toAccount._id : tx.toAccount;
+                const isDebit = fromAccountId === id;
+                const otherUserName = isDebit
+                  ? tx.toAccount?.user?.name || 'Unknown'
+                  : tx.fromAccount?.user?.name || 'Unknown';
                 return (
                   <div key={tx._id} className="flex items-center justify-between rounded-xl bg-background/30 p-4 border border-border/30">
                     <div className="flex items-center gap-4">
@@ -176,8 +339,8 @@ export default function AccountDetails() {
                         <p className="font-medium text-sm">
                           {isDebit ? 'Transfer to' : 'Transfer from'}
                         </p>
-                        <p className="text-xs text-muted-foreground font-mono">
-                          {isDebit ? tx.toAccount?.slice(-8) : tx.fromAccount?.slice(-8) || 'SYSTEM'}
+                        <p className="text-sm text-foreground/80">
+                          {otherUserName}
                         </p>
                       </div>
                     </div>
@@ -194,6 +357,59 @@ export default function AccountDetails() {
               })
             )}
           </div>
+
+          {/* Pagination Controls */}
+          {pagination && pagination.totalPages > 1 && (
+            <div className="mt-4 flex items-center justify-between border-t border-border/30 pt-4">
+              <p className="text-xs text-muted-foreground">
+                Page {pagination.currentPage} of {pagination.totalPages} · {pagination.totalTransactions} transactions
+              </p>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => handlePageChange(currentPage - 1)}
+                  disabled={!pagination.hasPrevPage || txLoading}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-30 disabled:cursor-not-allowed"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                
+                {Array.from({ length: pagination.totalPages }, (_, i) => i + 1)
+                  .filter(page => {
+                    // Show first, last, current, and neighbors
+                    return page === 1 || page === pagination.totalPages || Math.abs(page - currentPage) <= 1;
+                  })
+                  .reduce((acc, page, idx, arr) => {
+                    // Insert ellipsis between non-consecutive pages
+                    if (idx > 0 && page - arr[idx - 1] > 1) {
+                      acc.push(<span key={`dots-${page}`} className="px-1 text-xs text-muted-foreground">…</span>);
+                    }
+                    acc.push(
+                      <button
+                        key={page}
+                        onClick={() => handlePageChange(page)}
+                        disabled={txLoading}
+                        className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-medium transition-colors ${
+                          page === currentPage
+                            ? 'bg-primary text-primary-foreground shadow-sm'
+                            : 'border border-border text-muted-foreground hover:bg-secondary hover:text-foreground'
+                        } disabled:opacity-50`}
+                      >
+                        {page}
+                      </button>
+                    );
+                    return acc;
+                  }, [])}
+
+                <button
+                  onClick={() => handlePageChange(currentPage + 1)}
+                  disabled={!pagination.hasNextPage || txLoading}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-30 disabled:cursor-not-allowed"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

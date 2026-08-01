@@ -6,7 +6,7 @@ const createAccountController = async (req, res) =>{
     const user = req.user
 
     const account = await Account.create({
-        user : user._id
+        user : user._id,
     })
 
     res.status(201).json({
@@ -23,6 +23,18 @@ const getUserAccountsController = async (req, res) =>{
     return res.status(200).json({
         accounts,
         message : "accounts fetched successfully",
+        status : "success"
+    })
+}
+
+// Controller to fetch all accounts associated with a specific user (for transfer recipient search).
+const getAccountsByUserIdController = async (req, res) =>{
+    const { userId } = req.params;
+    const accounts = await Account.find({ user : userId }).select('_id');
+
+    return res.status(200).json({
+        accounts,
+        message : "User's accounts fetched successfully",
         status : "success"
     })
 }
@@ -72,6 +84,8 @@ const getUserAccountTransactionsController = async (req, res)=>{
     const transactions = await Transaction.find({
         $or: [{ fromAccount: account._id }, { toAccount: account._id }]
     })
+    .populate({ path: "fromAccount", populate: { path: "user", select: "name" } })
+    .populate({ path: "toAccount", populate: { path: "user", select: "name" } })
     .sort({ createdAt : -1 })
     .skip(skip)
     .limit(limit)
@@ -97,5 +111,6 @@ module.exports = {
     createAccountController,
     getUserAccountsController,
     getUserAccountBalanceController,
-    getUserAccountTransactionsController
+    getUserAccountTransactionsController,
+    getAccountsByUserIdController
 }

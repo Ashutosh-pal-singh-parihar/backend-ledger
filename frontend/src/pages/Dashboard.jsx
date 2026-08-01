@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Plus, ArrowRight, CreditCard, Loader2 } from 'lucide-react';
+import { AccountCardSkeleton } from '../components/Skeleton';
 import api from '../utils/api';
 import { Link } from 'react-router-dom';
 
@@ -95,8 +96,19 @@ export default function Dashboard() {
 
   if (loading) {
     return (
-      <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="space-y-8 animate-in fade-in duration-300">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="h-8 w-48 animate-pulse rounded-lg bg-muted/50 mb-2" />
+            <div className="h-4 w-64 animate-pulse rounded bg-muted/50" />
+          </div>
+          <div className="h-10 w-48 animate-pulse rounded-lg bg-muted/50" />
+        </div>
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <AccountCardSkeleton />
+          <AccountCardSkeleton />
+          <AccountCardSkeleton />
+        </div>
       </div>
     );
   }
