@@ -234,11 +234,7 @@ export default function AccountDetails() {
                   </div>
                 )}
 
-                {searchQuery.trim().length > 2 && !isSearching && searchResults.length === 0 && (
-                  <div className="absolute z-10 mt-1 w-full rounded-lg border border-border bg-card p-3 shadow-xl text-center text-sm text-muted-foreground">
-                    None
-                  </div>
-                )}
+
                 
                 {isFetchingAccounts && (
                    <div className="mt-2 text-xs text-muted-foreground flex items-center gap-2">
