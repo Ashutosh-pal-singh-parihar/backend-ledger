@@ -1,6 +1,6 @@
 const User = require("../models/user.model")
 const jwt = require("jsonwebtoken")
-const TokenBlacklist = require("../models/blacklist.model")
+const TokenBlacklist = require("../models/blackList.model")
 
 // Middleware to authenticate the user by verifying the JWT token and checking if it's blacklisted.
 const authMiddleware = async (req, res, next) =>{
