@@ -4,6 +4,7 @@ import { Plus, ArrowRight, CreditCard, Loader2 } from 'lucide-react';
 import { AccountCardSkeleton } from '../components/Skeleton';
 import api from '../utils/api';
 import { Link } from 'react-router-dom';
+import ConfirmModal from '../components/ConfirmModal';
 
 function AccountCard({ account }) {
   const [balance, setBalance] = useState(null);
@@ -65,6 +66,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
   const [currency, setCurrency] = useState('INR');
+  const [showConfirm, setShowConfirm] = useState(false);
 
   const fetchAccounts = async () => {
     try {
@@ -81,14 +83,20 @@ export default function Dashboard() {
     fetchAccounts();
   }, []);
 
-  const handleCreateAccount = async (e) => {
+  const handleCreateAccount = (e) => {
     e.preventDefault();
+    setShowConfirm(true);
+  };
+
+  const executeCreateAccount = async () => {
     setIsCreating(true);
     try {
       await api.post('/accounts', { currency });
       await fetchAccounts();
+      setShowConfirm(false);
     } catch (error) {
       console.error('Failed to create account:', error);
+      setShowConfirm(false);
     } finally {
       setIsCreating(false);
     }
@@ -159,6 +167,16 @@ export default function Dashboard() {
           ))}
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={showConfirm}
+        onClose={() => setShowConfirm(false)}
+        onConfirm={executeCreateAccount}
+        title="Create New Account"
+        message={`Are you sure you want to create a new ${currency} account?`}
+        confirmText="Create Account"
+        isLoading={isCreating}
+      />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Send, History, DollarSign, Loader2, RefreshCw, S
 import { BalanceCardSkeleton, SendMoneyFormSkeleton, TransactionSkeleton } from '../components/Skeleton';
 import api from '../utils/api';
 import { v4 as uuidv4 } from 'uuid';
+import ConfirmModal from '../components/ConfirmModal';
 
 export default function AccountDetails() {
   const { id } = useParams();
@@ -23,6 +24,7 @@ export default function AccountDetails() {
   const [isTransferring, setIsTransferring] = useState(false);
   const [transferError, setTransferError] = useState('');
   const [transferSuccess, setTransferSuccess] = useState('');
+  const [showConfirm, setShowConfirm] = useState(false);
 
   // Search User State
   const [searchQuery, setSearchQuery] = useState('');
@@ -103,8 +105,12 @@ export default function AccountDetails() {
     fetchTransactions(page);
   };
 
-  const handleTransfer = async (e) => {
+  const handleTransfer = (e) => {
     e.preventDefault();
+    setShowConfirm(true);
+  };
+
+  const executeTransfer = async () => {
     setTransferError('');
     setTransferSuccess('');
     setIsTransferring(true);
@@ -121,8 +127,10 @@ export default function AccountDetails() {
       setToAccount('');
       setAmount('');
       fetchData();
+      setShowConfirm(false);
     } catch (error) {
       setTransferError(error.response?.data?.message || 'Transfer failed.');
+      setShowConfirm(false);
     } finally {
       setIsTransferring(false);
     }
@@ -223,6 +231,12 @@ export default function AccountDetails() {
                         <span className="text-xs text-muted-foreground">{user.email}</span>
                       </button>
                     ))}
+                  </div>
+                )}
+
+                {searchQuery.trim().length > 2 && !isSearching && searchResults.length === 0 && (
+                  <div className="absolute z-10 mt-1 w-full rounded-lg border border-border bg-card p-3 shadow-xl text-center text-sm text-muted-foreground">
+                    None
                   </div>
                 )}
                 
@@ -412,6 +426,16 @@ export default function AccountDetails() {
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={showConfirm}
+        onClose={() => setShowConfirm(false)}
+        onConfirm={executeTransfer}
+        title="Confirm Transfer"
+        message={`Are you sure you want to transfer ${amount ? Number(amount).toLocaleString('en-US', { style: 'currency', currency: 'INR' }) : 'these funds'} to ${toAccount}?`}
+        confirmText="Transfer Funds"
+        isLoading={isTransferring}
+      />
     </div>
   );
 }

@@ -1,20 +1,58 @@
 const Account = require("../models/account.model")
-const Transaction = require('../models/transaction.model') 
+const Transaction = require('../models/transaction.model')
+const mongoose = require("mongoose")
+const User = require('../models/user.model')
+const Ledger = require('../models/ledger.model')
+
 
 // Controller to create a new account for the authenticated user.
-const createAccountController = async (req, res) =>{
-    const user = req.user
+const createAccountController = async (req, res) => {
+    const user = req.user;
 
-    const account = await Account.create({
-        user : user._id,
-    })
+    const session = await mongoose.startSession();
+    session.startTransaction();
 
-    res.status(201).json({
-        account,
-        message : "account created successfully",
-        status : "success"
-    })
-}
+    try {
+        const [account] = await Account.create([{ user: user._id }], { session });
+
+        const systemUserDoc = await User.findOne({ systemUser: true }).session(session);
+        if (!systemUserDoc) {
+            throw new Error("System user not found — run seed script first");
+        }
+
+        const systemAccount = await Account.findOne({ user: systemUserDoc._id }).session(session);
+        if (!systemAccount) {
+            throw new Error("System account not found — run seed script first");
+        }
+
+        const [transaction] = await Transaction.create([{
+            fromAccount: systemAccount._id,
+            toAccount: account._id,
+            amount: 1000,
+            status: "COMPLETED",
+            idempotencyKey: `initial-credit-${account._id}`,
+            currency: "INR",
+        }], { session });
+
+        await Ledger.create([
+        { account: systemAccount._id, transaction: transaction._id, type: "DEBIT", amount: 1000 },
+        { account: account._id, transaction: transaction._id, type: "CREDIT", amount: 1000 },
+        ], { session, ordered: true });
+
+        await session.commitTransaction();
+
+        res.status(201).json({
+            account,
+            message: "account created successfully",
+            status: "success"
+        });
+    } catch (err) {
+        await session.abortTransaction();
+        throw err;
+    } finally {
+        session.endSession();
+    }
+};
 
 // Controller to fetch all accounts associated with the authenticated user.
 const getUserAccountsController = async (req, res) =>{
