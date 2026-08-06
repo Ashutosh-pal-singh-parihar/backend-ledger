@@ -1,6 +1,6 @@
 const User = require("../models/user.model")
 const jwt = require("jsonwebtoken")
-const TokenBlacklist = require("../models/blacklist.model")
+const TokenBlacklist = require("../models/blackList.model")
 
 // Controller to handle user registration by creating a new user in 
 // the database and returning a JWT token for authentication.
